@@ -2395,3 +2395,166 @@ html, body {
     padding: 8px 14px;
   }
 }
+
+/* ==================== TIME PICKER & TRUE FULLSCREEN MOBILE ==================== */
+html, body {
+  min-height: 100dvh;
+  background-color: var(--bg-orange);
+}
+
+.screen {
+  height: 100vh;
+  height: 100dvh;
+}
+
+:fullscreen .screen,
+:-webkit-full-screen .screen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.time-picker-block {
+  background: #F6F1FB;
+  border: 1.5px solid #E5D9F2;
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.time-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.time-picker-head label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--purple);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.time-preview-pill {
+  background: var(--purple);
+  color: var(--white);
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 115, "wght" 900;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.time-presets.compact .time-chip {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.time-chip {
+  flex: 1;
+  min-width: 52px;
+  border: 2px solid #D7C6EA;
+  background: var(--white);
+  color: var(--purple);
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.time-chip:active {
+  transform: scale(0.95);
+}
+
+.time-chip.active {
+  background: var(--purple);
+  color: var(--white);
+  border-color: var(--purple-border);
+}
+
+.custom-time-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.custom-time-row.inline {
+  margin-left: auto;
+}
+
+.ct-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--purple);
+  text-transform: none;
+}
+
+.tournament-time-row .ct-lbl {
+  color: var(--white);
+}
+
+.ct-lbl input {
+  width: 60px;
+  border: 2px solid #D7C6EA;
+  border-radius: 8px;
+  padding: 5px 7px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--ink-dark);
+  background: var(--white);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.tournament-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.16);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+
+.tt-label {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tournament-time-row .time-chip {
+  flex: 0 0 auto;
+  min-width: 48px;
+  background: rgba(255, 255, 255, 0.92);
+  border-color: transparent;
+}
+
+.tournament-time-row .time-chip.active {
+  background: var(--purple);
+  color: var(--white);
+  border-color: #FFD54F;
+}
+
+.icon-btn.is-fs,
+.hud-icon-btn.is-fs {
+  background: var(--purple);
+  border-color: var(--white);
+}

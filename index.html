@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#E83C00" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Familia Aveiga" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="screen-orientation" content="landscape" />
   <title>JUEGO FAMILIA AVEIGA</title>
@@ -98,11 +99,30 @@
         <label for="normalPlayerName">Agregar siguiente participante</label>
         <input id="normalPlayerName" type="text" maxlength="24" placeholder="Ej: Camilo" autocomplete="off" />
 
+        <div class="time-picker-block">
+          <div class="time-picker-head">
+            <label>Tiempo de juego</label>
+            <span id="normalTimePreview" class="time-preview-pill">3:00</span>
+          </div>
+          <div class="time-presets" data-time-picker="normal">
+            <button type="button" class="time-chip" data-sec="60">1 min</button>
+            <button type="button" class="time-chip" data-sec="120">2 min</button>
+            <button type="button" class="time-chip active" data-sec="180">3 min</button>
+            <button type="button" class="time-chip" data-sec="240">4 min</button>
+            <button type="button" class="time-chip" data-sec="300">5 min</button>
+            <button type="button" class="time-chip" data-custom="1">Otro</button>
+          </div>
+          <div id="normalCustomTimeWrap" class="custom-time-row hidden">
+            <label class="ct-lbl">Min <input id="normalCustomMin" type="number" min="0" max="15" value="3" inputmode="numeric" /></label>
+            <label class="ct-lbl">Seg <input id="normalCustomSec" type="number" min="0" max="59" value="0" inputmode="numeric" /></label>
+          </div>
+        </div>
+
         <div class="rules-grid">
           <div class="rule-pill">
-            <span class="rule-icon">→</span>
+            <span class="rule-icon">↔</span>
             <div>
-              <strong>Derecha</strong>
+              <strong>Izq / Der</strong>
               <small>+1 punto</small>
             </div>
           </div>
@@ -116,7 +136,7 @@
           <div class="rule-pill">
             <span class="rule-icon">⏱</span>
             <div>
-              <strong>3 minutos</strong>
+              <strong id="normalRuleTimeLabel">3:00 min</strong>
               <small>A → Z (27 letras)</small>
             </div>
           </div>
@@ -192,6 +212,21 @@
 
     <div class="panel-body tournament-setup-body">
       <p class="panel-subtitle">Inscribe los 12 nombres. Compiten en duelos por mayor puntaje y menor tiempo (Ronda 1: 6 duelos → Ronda 2: 3 duelos → Mejor tiempo directo a la Final → Semifinal define finalista y 3er lugar → Gran Final).</p>
+      <div class="tournament-time-row">
+        <span class="tt-label">⏱ Tiempo por turno:</span>
+        <div class="time-presets compact" data-time-picker="tournament">
+          <button type="button" class="time-chip" data-sec="60">1 min</button>
+          <button type="button" class="time-chip" data-sec="120">2 min</button>
+          <button type="button" class="time-chip active" data-sec="180">3 min</button>
+          <button type="button" class="time-chip" data-sec="240">4 min</button>
+          <button type="button" class="time-chip" data-sec="300">5 min</button>
+          <button type="button" class="time-chip" data-custom="1">Otro</button>
+        </div>
+        <div id="tournamentCustomTimeWrap" class="custom-time-row inline hidden">
+          <label class="ct-lbl">Min <input id="tournamentCustomMin" type="number" min="0" max="15" value="3" inputmode="numeric" /></label>
+          <label class="ct-lbl">Seg <input id="tournamentCustomSec" type="number" min="0" max="59" value="0" inputmode="numeric" /></label>
+        </div>
+      </div>
       <div id="participantInputsGrid" class="participants-grid"></div>
       <div class="panel-footer-actions">
         <button id="btnFillDefaultNames" class="btn btn-secondary">Rellenar rápidos</button>
@@ -258,6 +293,11 @@
         </div>
       </div>
       <div class="hud-mini-actions">
+        <button id="btnFullscreenGame" class="hud-icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
         <button id="btnPauseGame" class="hud-icon-btn" title="Pausar" aria-label="Pausar">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <rect x="6" y="4" width="4.5" height="16" rx="1.5"/>
@@ -445,10 +485,10 @@
     </div>
   </section>
 
-  <script src="./vendor/mqtt.min.js?v=4"></script>
-  <script src="./sync.js?v=4"></script>
-  <script src="./words.js?v=4"></script>
-  <script src="./audio.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./vendor/mqtt.min.js?v=5"></script>
+  <script src="./sync.js?v=5"></script>
+  <script src="./words.js?v=5"></script>
+  <script src="./audio.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

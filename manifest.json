@@ -4,6 +4,7 @@
   "description": "Juego de charadas de la A a la Z de la Familia Aveiga, optimizado para móvil horizontal, con modo normal acumulativo y torneo de 12 participantes.",
   "start_url": "./index.html",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
   "background_color": "#E83C00",
   "theme_color": "#E83C00",

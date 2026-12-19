@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const GAME_DURATION_MS = 3 * 60 * 1000; // 3 minutos exactos
+  const DEFAULT_DURATION_SEC = 180;
+  const DURATION_STORAGE_KEY = 'aveiga_az_duration_sec';
   const MAX_FREE_SKIPS = 3;
   const TOURNAMENT_STORAGE_KEY = 'charadas_az_tournament_v2';
   const NORMAL_SESSION_STORAGE_KEY = 'charadas_az_normal_session_v1';
@@ -40,6 +41,7 @@
   let currentScreen = 'menu';
   let tournament = loadTournament();
   let normalSession = loadNormalSession();
+  let selectedDurationSec = loadSelectedDurationSec();
 
   let game = null;
   let timerRafId = null;
@@ -371,18 +373,163 @@
     $('btnToggleSoundGame').innerHTML = html;
   }
 
+  function formatDurationShort(sec) {
+    const clamped = Math.max(10, Math.round(sec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return `${m}:${pad2(s)}`;
+  }
+
+  function loadSelectedDurationSec() {
+    try {
+      const raw = parseInt(localStorage.getItem(DURATION_STORAGE_KEY), 10);
+      if (Number.isFinite(raw) && raw >= 10 && raw <= 900) return raw;
+    } catch {
+      // ignore
+    }
+    return DEFAULT_DURATION_SEC;
+  }
+
+  function saveSelectedDurationSec(sec) {
+    selectedDurationSec = Math.max(10, Math.min(900, Math.round(sec)));
+    try {
+      localStorage.setItem(DURATION_STORAGE_KEY, String(selectedDurationSec));
+    } catch {
+      // ignore
+    }
+    syncTimePickerUI();
+  }
+
+  function getActiveDurationMs() {
+    if (game && typeof game.durationMs === 'number' && game.durationMs > 0) {
+      return game.durationMs;
+    }
+    return selectedDurationSec * 1000;
+  }
+
+  function syncTimePickerUI() {
+    const label = formatDurationShort(selectedDurationSec);
+    const preview = $('normalTimePreview');
+    if (preview) preview.textContent = label;
+    const ruleLbl = $('normalRuleTimeLabel');
+    if (ruleLbl) ruleLbl.textContent = `${label} min`;
+    const btnBegin = $('btnBeginCountdown');
+    if (btnBegin && currentScreen !== 'ready') {
+      btnBegin.textContent = `¡LISTO! INICIAR (${label})`;
+    }
+
+    const presets = [60, 120, 180, 240, 300];
+    const isPreset = presets.includes(selectedDurationSec);
+    const mVal = Math.floor(selectedDurationSec / 60);
+    const sVal = selectedDurationSec % 60;
+
+    document.querySelectorAll('.time-presets').forEach((group) => {
+      group.querySelectorAll('.time-chip').forEach((chip) => {
+        if (chip.dataset.custom) {
+          chip.classList.toggle('active', !isPreset);
+        } else {
+          chip.classList.toggle('active', Number(chip.dataset.sec) === selectedDurationSec);
+        }
+      });
+    });
+
+    ['normal', 'tournament'].forEach((prefix) => {
+      const wrap = $(`${prefix}CustomTimeWrap`);
+      const minEl = $(`${prefix}CustomMin`);
+      const secEl = $(`${prefix}CustomSec`);
+      if (wrap) wrap.classList.toggle('hidden', isPreset && !wrap.dataset.forceOpen);
+      if (minEl && document.activeElement !== minEl) minEl.value = String(mVal);
+      if (secEl && document.activeElement !== secEl) secEl.value = String(sVal);
+    });
+  }
+
+  function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+  }
+
+  function updateFullscreenButtonsUI() {
+    const active = isFullscreenActive();
+    ['btnFullscreenMenu', 'btnFullscreenGame', 'btnFullscreenViewer'].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.classList.toggle('is-fs', active);
+      btn.innerHTML = active
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`;
+    });
+  }
+
+  function isIOSDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function tryRequestFullscreenSilent() {
+    if (isFullscreenActive()) return;
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen) {
+        const p = el.requestFullscreen({ navigationUI: 'hide' });
+        if (p && p.then) {
+          p.then(() => {
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(() => {});
+            }
+          }).catch(() => {});
+        }
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch {
+      // ignore silently
+    }
+  }
+
   function toggleFullscreen() {
     const doc = document;
     const el = document.documentElement;
-    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
-      const req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) req.call(el).catch(() => {});
-      if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
+
+    if (isFullscreenActive()) {
+      const exit = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+      if (exit) {
+        try {
+          const r = exit.call(doc);
+          if (r && r.catch) r.catch(() => {});
+        } catch {}
       }
-    } else {
-      const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
-      if (exit) exit.call(doc).catch(() => {});
+      return;
+    }
+
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+    if (!req) {
+      if (isIOSDevice()) {
+        showToast('En iPhone: toca Compartir → Añadir a pantalla de inicio para pantalla completa', 4200);
+      } else {
+        showToast('Tu navegador bloquea pantalla completa. Añádela a pantalla de inicio.', 3600);
+      }
+      return;
+    }
+
+    try {
+      const res = el.requestFullscreen
+        ? el.requestFullscreen({ navigationUI: 'hide' })
+        : req.call(el);
+      if (res && typeof res.then === 'function') {
+        res.then(() => {
+          updateFullscreenButtonsUI();
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }).catch(() => {
+          if (isIOSDevice()) {
+            showToast('En iPhone: toca Compartir → Añadir a pantalla de inicio para ocultar barras', 4200);
+          } else {
+            showToast('Para ocultar barras totalmente: menú del navegador → Añadir a pantalla de inicio', 3600);
+          }
+        });
+      }
+    } catch {
+      showToast('Para ocultar barras totalmente: menú del navegador → Añadir a pantalla de inicio', 3600);
     }
   }
 
@@ -590,7 +737,7 @@
         ? 'Completó todas las palabras en menor tiempo'
         : 'Desempate ganado por menor tiempo';
     }
-    return 'Mayor puntaje en el tiempo establecido';
+    return `Mayor puntaje en ${formatDurationShort(selectedDurationSec)}`;
   }
 
   function renderNormalWinner() {
@@ -671,6 +818,7 @@
     }
     tournament = {
       createdAt: Date.now(),
+      durationMs: selectedDurationSec * 1000,
       participants: names.slice(),
       round1: r1,
       round2: [
@@ -998,6 +1146,7 @@
       freeSkipsLeft: MAX_FREE_SKIPS,
       freeSkipsUsed: 0,
       penaltySkips: 0,
+      durationMs: selectedDurationSec * 1000,
       elapsedMs: 0,
       startedAt: 0,
       pausedAt: 0,
@@ -1020,6 +1169,7 @@
       metaEl.textContent = '';
       metaEl.classList.add('hidden');
     }
+    $('btnBeginCountdown').textContent = `¡LISTO! INICIAR (${formatDurationShort(game.durationMs / 1000)})`;
     resetReadyView();
     broadcastHostState({
       phase: 'waiting',
@@ -1027,7 +1177,7 @@
       word: '',
       letter: '',
       score: 0,
-      remainingMs: GAME_DURATION_MS,
+      remainingMs: game.durationMs,
       lastAction: null
     });
     showScreen('ready');
@@ -1052,6 +1202,7 @@
     }
     const activePlayer = match[slot];
     const rival = slot === 'p1' ? match.p2 : match.p1;
+    const tDurationMs = (tournament && tournament.durationMs) ? tournament.durationMs : selectedDurationSec * 1000;
     game = {
       mode: 'tournament',
       matchId,
@@ -1067,6 +1218,7 @@
       freeSkipsLeft: MAX_FREE_SKIPS,
       freeSkipsUsed: 0,
       penaltySkips: 0,
+      durationMs: tDurationMs,
       elapsedMs: 0,
       startedAt: 0,
       pausedAt: 0,
@@ -1085,6 +1237,7 @@
     } else {
       metaEl.textContent = `Contra: ${rival.name} · Completa A → Z en el menor tiempo`;
     }
+    $('btnBeginCountdown').textContent = `¡LISTO! INICIAR (${formatDurationShort(game.durationMs / 1000)})`;
     resetReadyView();
     broadcastHostState({
       phase: 'waiting',
@@ -1092,7 +1245,7 @@
       word: '',
       letter: '',
       score: 0,
-      remainingMs: GAME_DURATION_MS,
+      remainingMs: game.durationMs,
       lastAction: null
     });
     showScreen('ready');
@@ -1106,6 +1259,7 @@
 
   function beginCountdown() {
     window.soundEngine.ensureContext();
+    tryRequestFullscreenSilent();
     $('readyControlsWrap').classList.add('hidden');
     $('readyCountdownWrap').classList.remove('hidden');
 
@@ -1169,7 +1323,7 @@
       letter: game.deck[0].letter,
       score: 0,
       playerName: game.playerName,
-      remainingMs: GAME_DURATION_MS,
+      remainingMs: getActiveDurationMs(),
       lastAction: null
     });
 
@@ -1183,7 +1337,8 @@
       if (!game || !game.isRunning) return;
       if (!game.isPaused) {
         game.elapsedMs = performance.now() - game.startedAt;
-        const remaining = GAME_DURATION_MS - game.elapsedMs;
+        const durationMs = getActiveDurationMs();
+        const remaining = durationMs - game.elapsedMs;
         const timerEl = $('hudTimer');
         timerEl.textContent = formatRemainingMMSS(remaining);
 
@@ -1205,7 +1360,7 @@
         }
 
         if (remaining <= 0) {
-          game.elapsedMs = GAME_DURATION_MS;
+          game.elapsedMs = durationMs;
           finishGame('timeout');
           return;
         }
@@ -1387,7 +1542,7 @@
     if (!game || !game.isRunning) return;
     game.currentIndex += 1;
     if (game.currentIndex >= game.deck.length) {
-      game.elapsedMs = Math.min(GAME_DURATION_MS, performance.now() - game.startedAt);
+      game.elapsedMs = Math.min(getActiveDurationMs(), performance.now() - game.startedAt);
       $('letterProgressFill').style.width = '100%';
       finishGame('completed', lastAction);
       return;
@@ -1399,7 +1554,7 @@
       word: nextItem.word,
       letter: nextItem.letter,
       score: game.score,
-      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs),
+      remainingMs: Math.max(0, getActiveDurationMs() - game.elapsedMs),
       lastAction
     });
     game.isTransitioning = false;
@@ -1410,12 +1565,13 @@
     if (!game || !game.isRunning || game.isPaused) return;
     game.isPaused = true;
     game.pausedAt = performance.now();
+    const rem = Math.max(0, getActiveDurationMs() - game.elapsedMs);
     broadcastHostState({
       phase: 'paused',
-      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs)
+      remainingMs: rem
     });
     $('pauseStatsText').textContent =
-      `Letra ${game.deck[game.currentIndex].letter} · Puntos: ${formatScoreTwo(game.score)} · Restante: ${formatRemainingMMSS(GAME_DURATION_MS - game.elapsedMs)}`;
+      `Letra ${game.deck[game.currentIndex].letter} · Puntos: ${formatScoreTwo(game.score)} · Restante: ${formatRemainingMMSS(rem)}`;
     $('pauseModal').classList.remove('hidden');
   }
 
@@ -1430,7 +1586,7 @@
       phase: 'playing',
       word: item ? item.word : '',
       letter: item ? item.letter : '',
-      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs)
+      remainingMs: Math.max(0, getActiveDurationMs() - game.elapsedMs)
     });
   }
 
@@ -1458,7 +1614,7 @@
       score: game.score,
       word: '',
       letter: '',
-      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs),
+      remainingMs: Math.max(0, getActiveDurationMs() - game.elapsedMs),
       lastAction
     });
 
@@ -1702,6 +1858,63 @@
     $('btnToggleSoundMenu').addEventListener('click', onToggleSound);
     $('btnToggleSoundGame').addEventListener('click', onToggleSound);
     $('btnFullscreenMenu').addEventListener('click', toggleFullscreen);
+    $('btnFullscreenGame').addEventListener('click', toggleFullscreen);
+
+    // Time pickers (Normal & Tournament)
+    document.querySelectorAll('.time-presets').forEach((group) => {
+      const prefix = group.dataset.timePicker;
+      const customWrap = $(`${prefix}CustomTimeWrap`);
+      group.querySelectorAll('.time-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          if (chip.dataset.custom) {
+            if (customWrap) {
+              customWrap.dataset.forceOpen = '1';
+              customWrap.classList.remove('hidden');
+            }
+            group.querySelectorAll('.time-chip').forEach((c) => c.classList.remove('active'));
+            chip.classList.add('active');
+            const minEl = $(`${prefix}CustomMin`);
+            if (minEl) minEl.focus();
+          } else {
+            if (customWrap) {
+              delete customWrap.dataset.forceOpen;
+              customWrap.classList.add('hidden');
+            }
+            saveSelectedDurationSec(Number(chip.dataset.sec));
+          }
+        });
+      });
+    });
+
+    ['normal', 'tournament'].forEach((prefix) => {
+      const minEl = $(`${prefix}CustomMin`);
+      const secEl = $(`${prefix}CustomSec`);
+      const onCustomChange = () => {
+        const m = Math.max(0, Math.min(15, parseInt(minEl.value, 10) || 0));
+        const s = Math.max(0, Math.min(59, parseInt(secEl.value, 10) || 0));
+        const total = Math.max(10, Math.min(900, m * 60 + s));
+        saveSelectedDurationSec(total);
+      };
+      if (minEl) minEl.addEventListener('input', onCustomChange);
+      if (secEl) secEl.addEventListener('input', onCustomChange);
+    });
+
+    // Listen to fullscreen state changes
+    ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach((ev) => {
+      document.addEventListener(ev, updateFullscreenButtonsUI);
+    });
+
+    // Collapse mobile browser bars when rotating to landscape
+    const onOrientationChange = () => {
+      setTimeout(() => {
+        if (window.innerWidth > window.innerHeight) {
+          window.scrollTo(0, 1);
+          if (currentScreen === 'game') fitWordFontSize();
+          if (currentScreen === 'viewerLive') fitViewerWordFontSize();
+        }
+      }, 220);
+    };
+    window.addEventListener('orientationchange', onOrientationChange);
 
     document.querySelectorAll('[data-go]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1859,6 +2072,8 @@
   function init() {
     window.sessionSync.onEvent = handleSyncEvent;
     syncSoundButtons();
+    syncTimePickerUI();
+    updateFullscreenButtonsUI();
     updateMenuHints();
     bindEvents();
 
