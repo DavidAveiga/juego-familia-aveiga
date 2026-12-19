@@ -415,7 +415,7 @@
         this.status = 'connected';
         this.emit({ kind: 'status', role: 'viewer', status: 'connected', roomId: code, detail: 'Conectado' });
       }
-      this.emit({ kind: 'state', state });
+      this.emit({ kind: 'state', role: 'viewer', state });
     }
 
     connectMqttViewer(code) {

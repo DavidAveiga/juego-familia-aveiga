@@ -119,13 +119,16 @@
 
     if (name === 'menu') {
       updateMenuHints();
+      broadcastHostState({ phase: 'waiting', playerName: '', word: '', letter: '', lastAction: null });
     } else if (name === 'normalSetup') {
       renderNormalSetup();
+      broadcastHostState({ phase: 'waiting', playerName: '', word: '', letter: '', lastAction: null });
     } else if (name === 'normalWinner') {
       renderNormalWinner();
       launchConfetti(140);
     } else if (name === 'bracket') {
       renderBracket();
+      broadcastHostState({ phase: 'waiting', playerName: '', word: '', letter: '', lastAction: null });
     } else if (name === 'podium') {
       renderPodium();
       launchConfetti(140);
@@ -222,8 +225,10 @@
     let showTimer = false;
 
     if (state.phase === 'waiting') {
-      newText = state.playerName ? state.playerName.toUpperCase() : 'LISTO';
-      subText = 'Esperando que inicie el turno en el otro teléfono…';
+      newText = state.playerName ? `LISTO: ${state.playerName.toUpperCase()}` : 'ESPERANDO JUEGO';
+      subText = state.playerName
+        ? 'Conectado · Esperando que inicie el turno…'
+        : 'Conectado · La palabra aparecerá aquí apenas inicie el juego';
     } else if (state.phase === 'countdown') {
       newText = state.countdownVal || '3';
       subText = '¡Prepárate!';
@@ -302,6 +307,13 @@
           statusTxt.textContent = 'Conectado';
           joinStatus.classList.remove('error');
           joinStatus.textContent = '¡Conectado!';
+          if (!lastViewerWord || lastViewerWord === 'CONECTANDO…') {
+            $('viewerMainWord').textContent = 'ESPERANDO JUEGO';
+            $('viewerSubInfo').textContent = 'Conectado · La palabra aparecerá aquí apenas inicie el juego';
+            $('viewerSubInfo').classList.remove('hidden');
+            lastViewerWord = 'ESPERANDO JUEGO';
+            fitViewerWordFontSize();
+          }
         } else {
           dot.classList.add('waiting');
           const detail = evt.detail || `Conectando a ${evt.roomId}…`;
