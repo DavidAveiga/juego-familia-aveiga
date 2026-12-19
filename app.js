@@ -308,6 +308,12 @@
           joinStatus.classList.remove('error');
           joinStatus.textContent = `Conectando a ${evt.roomId}…`;
         }
+      } else if (evt.kind === 'waiting_host') {
+        dot.classList.remove('connected', 'error');
+        dot.classList.add('waiting');
+        statusTxt.textContent = 'Buscando sala…';
+        $('viewerSubInfo').textContent = evt.message || `Esperando al otro teléfono con ID ${evt.roomId}.`;
+        $('viewerSubInfo').classList.remove('hidden');
       } else if (evt.kind === 'error') {
         dot.classList.remove('waiting', 'connected');
         dot.classList.add('error');
