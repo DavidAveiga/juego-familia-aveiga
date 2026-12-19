@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#E83C00" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="screen-orientation" content="landscape" />
+  <title>JUEGO FAMILIA AVEIGA</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800;125,900&family=Unbounded:wght@600;800;900&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Landscape orientation hint for portrait mobile screens -->
+  <div id="rotateOverlay" class="rotate-overlay" aria-hidden="true">
+    <div class="rotate-card">
+      <div class="phone-icon">
+        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="18" y="8" width="28" height="48" rx="6" />
+          <line x1="29" y1="48" x2="35" y2="48" />
+        </svg>
+      </div>
+      <h2>GIRA TU TELÉFONO</h2>
+      <p>Esta app está optimizada para jugar en horizontal.</p>
+      <button id="dismissRotateBtn" class="btn btn-secondary">Continuar igual</button>
+    </div>
+  </div>
+
+  <!-- Confetti Layer -->
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ==================== SCREEN 1: HOME MENU ==================== -->
+  <section id="screenMenu" class="screen screen-menu active">
+    <div class="menu-topbar">
+      <div class="brand-badge">FAMILIA AVEIGA</div>
+      <div class="topbar-actions">
+        <button id="btnToggleSoundMenu" class="icon-btn" title="Sonido" aria-label="Activar o desactivar sonido"></button>
+        <button id="btnFullscreenMenu" class="icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="menu-center">
+      <div class="menu-logo">
+        <span class="menu-kicker">JUEGO FAMILIA</span>
+        <h1>AVEIGA</h1>
+        <div class="menu-word-pill">A → Z</div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btnOpenNormal" class="mode-card mode-normal">
+          <span class="mode-tag">MULTIJUGADOR</span>
+          <strong>MODO NORMAL</strong>
+          <small id="normalResumeHint">Registra puntos y tiempo · Termina cuando quieras</small>
+        </button>
+
+        <button id="btnOpenTournament" class="mode-card mode-tournament">
+          <span class="mode-tag">12 JUGADORES</span>
+          <strong>MODO TORNEO</strong>
+          <small id="tournamentResumeHint">Llaves por menor tiempo</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="menu-bottom-strip">
+      <span><strong>→ DERECHA:</strong> Punto (+1)</span>
+      <span class="dot">•</span>
+      <span><strong>↑ ARRIBA:</strong> Pasar (3 gratis, luego -1 pt)</span>
+      <span class="dot">•</span>
+      <span>Palabras aleatorias automáticas</span>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 2: NORMAL SETUP / SESSION ==================== -->
+  <section id="screenNormalSetup" class="screen screen-panel">
+    <header class="panel-header">
+      <button class="btn-back" data-go="screenMenu">← Inicio</button>
+      <h2>MODO NORMAL</h2>
+      <button id="btnResetNormalSession" class="btn btn-ghost-light btn-sm">Reiniciar</button>
+    </header>
+
+    <div class="panel-body setup-normal-body">
+      <div class="setup-card">
+        <div id="lastPlayedBanner" class="last-played-banner hidden">
+          <span class="lp-tag">ÚLTIMO JUGADOR</span>
+          <div id="lastPlayedText" class="lp-text"></div>
+        </div>
+
+        <label for="normalPlayerName">Agregar siguiente participante</label>
+        <input id="normalPlayerName" type="text" maxlength="24" placeholder="Ej: Camilo" autocomplete="off" />
+
+        <div class="rules-grid">
+          <div class="rule-pill">
+            <span class="rule-icon">→</span>
+            <div>
+              <strong>Derecha</strong>
+              <small>+1 punto</small>
+            </div>
+          </div>
+          <div class="rule-pill">
+            <span class="rule-icon">↑</span>
+            <div>
+              <strong>Arriba</strong>
+              <small>3 gratis, luego -1 pt</small>
+            </div>
+          </div>
+          <div class="rule-pill">
+            <span class="rule-icon">⏱</span>
+            <div>
+              <strong>3 minutos</strong>
+              <small>A → Z (27 letras)</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="normal-setup-actions">
+          <button id="btnStartNormal" class="btn btn-purple btn-lg">¡JUGAR TURNO!</button>
+          <button id="btnFinishNormalSession" class="btn btn-finish hidden">TERMINAR JUEGO</button>
+        </div>
+      </div>
+
+      <div class="setup-card history-card" id="normalHistoryBox">
+        <div class="card-header-row">
+          <h3>Tabla de la sesión (<span id="sessionPlayerCount">0</span>)</h3>
+          <span class="ranking-hint">Mayor pts / menor tiempo</span>
+        </div>
+        <div id="normalHistoryList" class="history-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 2B: NORMAL WINNER ==================== -->
+  <section id="screenNormalWinner" class="screen screen-panel screen-normal-winner">
+    <header class="panel-header">
+      <button class="btn-back" data-go="screenMenu">← Inicio</button>
+      <h2>GANADOR · MODO NORMAL</h2>
+      <div class="spacer"></div>
+    </header>
+
+    <div class="panel-body normal-winner-body">
+      <div class="winner-hero-card">
+        <div class="podium-crown">👑</div>
+        <div class="winner-tag">¡GANADOR DEL JUEGO!</div>
+        <div id="nwWinnerName" class="winner-name">-</div>
+        <div id="nwWinnerReason" class="winner-reason">-</div>
+        <div class="winner-stats-row">
+          <div class="ws-chip">
+            <span>PUNTOS</span>
+            <strong id="nwWinnerScore">00</strong>
+          </div>
+          <div class="ws-chip">
+            <span>PALABRAS</span>
+            <strong id="nwWinnerWords">0 / 27</strong>
+          </div>
+          <div class="ws-chip">
+            <span>TIEMPO</span>
+            <strong id="nwWinnerTime">00:00.0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-card winner-ranking-card">
+        <div class="card-header-row">
+          <h3>Clasificación final</h3>
+          <span id="nwTotalCount" class="ranking-hint">0 jugadores</span>
+        </div>
+        <div id="nwRankingTable" class="history-list winner-table-list"></div>
+        <div class="winner-actions">
+          <button id="btnAddMoreFromWinner" class="btn btn-secondary">Agregar otro jugador</button>
+          <button id="btnNewNormalGame" class="btn btn-purple btn-lg">NUEVO JUEGO</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 3: TOURNAMENT SETUP ==================== -->
+  <section id="screenTournamentSetup" class="screen screen-panel">
+    <header class="panel-header">
+      <button class="btn-back" data-go="screenMenu">← Inicio</button>
+      <h2>TORNEO · 12 PARTICIPANTES</h2>
+      <button id="btnShuffleParticipants" class="btn btn-ghost-light btn-sm">Mezclar orden</button>
+    </header>
+
+    <div class="panel-body tournament-setup-body">
+      <p class="panel-subtitle">Inscribe los 12 nombres. Compiten en duelos por mayor puntaje y menor tiempo (Ronda 1: 6 duelos → Ronda 2: 3 duelos → Mejor tiempo directo a la Final → Semifinal define finalista y 3er lugar → Gran Final).</p>
+      <div id="participantInputsGrid" class="participants-grid"></div>
+      <div class="panel-footer-actions">
+        <button id="btnFillDefaultNames" class="btn btn-secondary">Rellenar rápidos</button>
+        <button id="btnCreateTournament" class="btn btn-purple btn-lg">CREAR LLAVES DEL TORNEO</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 4: TOURNAMENT BRACKET ==================== -->
+  <section id="screenBracket" class="screen screen-panel">
+    <header class="panel-header">
+      <button class="btn-back" data-go="screenMenu">← Inicio</button>
+      <h2 id="bracketTitle">LLAVES DEL TORNEO</h2>
+      <button id="btnResetTournament" class="btn btn-ghost-light btn-sm">Nuevo torneo</button>
+    </header>
+
+    <div class="panel-body bracket-body">
+      <div id="nextMatchBanner" class="next-match-banner"></div>
+      <div id="bracketColumns" class="bracket-columns"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 5: READY / COUNTDOWN ==================== -->
+  <section id="screenReady" class="screen screen-ready">
+    <div class="ready-card">
+      <div id="readyContextLabel" class="ready-context">MODO NORMAL</div>
+      <h2 id="readyPlayerName" class="ready-player">JUGADOR</h2>
+      <div id="readyMatchMeta" class="ready-meta"></div>
+
+      <div id="readyCountdownWrap" class="countdown-wrap hidden">
+        <div id="readyCountdownNumber" class="countdown-number">3</div>
+      </div>
+
+      <div id="readyControlsWrap" class="ready-controls">
+        <div class="gesture-legend">
+          <div class="gesture-chip chip-right">→ Derecha: <strong>+1 Punto</strong></div>
+          <div class="gesture-chip chip-up">↑ Arriba: <strong>3 gratis · luego -1 pt</strong></div>
+        </div>
+        <div class="ready-buttons">
+          <button id="btnCancelReady" class="btn btn-secondary">Cancelar</button>
+          <button id="btnBeginCountdown" class="btn btn-purple btn-lg">¡LISTO! INICIAR (3:00)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 6: ACTIVE GAME (FAITHFUL TO REFERENCE) ==================== -->
+  <section id="screenGame" class="screen screen-game" aria-label="Pantalla de juego">
+    <!-- Top-left score exactly like reference -->
+    <div class="hud-score">
+      <div class="hud-score-label">PUNTOS</div>
+      <div id="hudScoreValue" class="hud-score-value">00</div>
+    </div>
+
+    <!-- Top-right compact timer + skips + controls -->
+    <div class="hud-right">
+      <div id="hudTimer" class="hud-timer" aria-label="Tiempo restante">03:00</div>
+      <div id="hudSkipsWrap" class="hud-skips" title="3 pases gratis; después cada pase descuenta 1 punto">
+        <span id="hudSkipsLabel" class="hud-skips-label">PASES</span>
+        <div id="hudSkipsDots" class="skips-dots">
+          <span class="skip-dot active">↑</span>
+          <span class="skip-dot active">↑</span>
+          <span class="skip-dot active">↑</span>
+        </div>
+      </div>
+      <div class="hud-mini-actions">
+        <button id="btnPauseGame" class="hud-icon-btn" title="Pausar" aria-label="Pausar">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4.5" height="16" rx="1.5"/>
+            <rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/>
+          </svg>
+        </button>
+        <button id="btnToggleSoundGame" class="hud-icon-btn" title="Sonido" aria-label="Sonido"></button>
+      </div>
+    </div>
+
+    <!-- Swipe feedback overlay tint -->
+    <div id="swipeFeedback" class="swipe-feedback" aria-hidden="true">
+      <span id="swipeFeedbackBadge" class="swipe-badge"></span>
+    </div>
+
+    <!-- Interactive swipe stage -->
+    <div id="gameStage" class="game-stage">
+      <div id="activeCard" class="letter-card">
+        <div id="currentLetter" class="big-letter">A</div>
+        <div class="word-pill">
+          <span id="currentWord" class="word-text">AVIÓN</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtle progress bar along very top edge -->
+    <div class="letter-progress-track">
+      <div id="letterProgressFill" class="letter-progress-fill"></div>
+    </div>
+
+    <!-- Subtle gesture cue chips (fade out after first swipe) -->
+    <div id="swipeHintBar" class="swipe-hint-bar" aria-hidden="true">
+      <span id="hintUpChip" class="hint-up">↑ PASAR</span>
+      <span class="hint-right">→ PUNTO</span>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pauseModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h3>JUEGO EN PAUSA</h3>
+        <p id="pauseStatsText"></p>
+        <div class="modal-actions">
+          <button id="btnResumeGame" class="btn btn-purple btn-lg">Continuar</button>
+          <button id="btnRestartTurn" class="btn btn-secondary">Reiniciar turno</button>
+          <button id="btnQuitGame" class="btn btn-danger">Salir</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 7: RESULT SCREEN ==================== -->
+  <section id="screenResult" class="screen screen-result">
+    <div class="result-container">
+      <div class="result-left">
+        <div id="resultBadge" class="result-badge">¡TIEMPO TERMINADO!</div>
+        <div id="resultPlayerLabel" class="result-player"></div>
+        <div class="result-score-box">
+          <span class="result-score-label">PUNTAJE FINAL</span>
+          <div id="resultScoreBig" class="result-score-big">00</div>
+          <span id="resultScoreSub" class="result-score-sub">0 palabras adivinadas de 27</span>
+        </div>
+      </div>
+
+      <div class="result-right">
+        <div class="result-metrics">
+          <div class="metric-item">
+            <span class="metric-label">TIEMPO</span>
+            <strong id="resultTimeValue">03:00.0</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">PALABRAS</span>
+            <strong id="resultWordsValue">0 / 27</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">PASES</span>
+            <strong id="resultSkipsValue">0 gratis</strong>
+          </div>
+        </div>
+
+        <div id="resultLettersStrip" class="letters-strip" aria-label="Resumen por letra"></div>
+
+        <div id="resultCompareBox" class="compare-box hidden"></div>
+
+        <div id="resultActions" class="result-actions"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 8: TOURNAMENT PODIUM ==================== -->
+  <section id="screenPodium" class="screen screen-panel screen-podium">
+    <header class="panel-header">
+      <button class="btn-back" data-go="screenBracket">← Llaves</button>
+      <h2>PODIO FINAL</h2>
+      <button id="btnPodiumMenu" class="btn btn-ghost-light btn-sm">Inicio</button>
+    </header>
+
+    <div class="panel-body podium-body">
+      <div class="podium-stage">
+        <div class="podium-slot place-2">
+          <div class="podium-medal">2°</div>
+          <div id="podium2Name" class="podium-name">-</div>
+          <div id="podium2Meta" class="podium-meta">-</div>
+          <div class="podium-block block-2">SUBCAMPEÓN</div>
+        </div>
+
+        <div class="podium-slot place-1">
+          <div class="podium-crown">👑</div>
+          <div class="podium-medal">1°</div>
+          <div id="podium1Name" class="podium-name">-</div>
+          <div id="podium1Meta" class="podium-meta">-</div>
+          <div class="podium-block block-1">CAMPEÓN</div>
+        </div>
+
+        <div class="podium-slot place-3">
+          <div class="podium-medal">3°</div>
+          <div id="podium3Name" class="podium-name">-</div>
+          <div id="podium3Meta" class="podium-meta">-</div>
+          <div class="podium-block block-3">3ER LUGAR</div>
+        </div>
+      </div>
+
+      <div class="podium-actions">
+        <button id="btnViewFullBracket" class="btn btn-secondary">Ver llaves completas</button>
+        <button id="btnNewTournamentFromPodium" class="btn btn-purple btn-lg">NUEVO TORNEO</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="./words.js"></script>
+  <script src="./audio.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

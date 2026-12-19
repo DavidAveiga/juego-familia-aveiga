@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#E83C00"/>
+  <path d="M180 120h152l100 264h-92l-18-52H190l-18 52H80L180 120zm44 148h64l-32-96-32 96z" fill="#FFFFFF"/>
+  <rect x="132" y="424" width="248" height="88" rx="22" fill="#52008B" stroke="#2D004E" stroke-width="6"/>
+  <text x="256" y="481" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="44" fill="#FFFFFF" letter-spacing="4">AZ</text>
+</svg>
