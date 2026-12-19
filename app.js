@@ -31,7 +31,9 @@
     ready: $('screenReady'),
     game: $('screenGame'),
     result: $('screenResult'),
-    podium: $('screenPodium')
+    podium: $('screenPodium'),
+    viewerJoin: $('screenViewerJoin'),
+    viewerLive: $('screenViewerLive')
   };
 
   // ==================== APP STATE ====================
@@ -43,8 +45,14 @@
   let timerRafId = null;
   let countdownInterval = null;
   let lastUrgentSecond = -1;
+  let lastBroadcastTimerSec = -1;
   let toastTimeout = null;
   let confettiAnimId = null;
+  let userToggledWord = false;
+  let wordHiddenLocally = false;
+  let lastViewerActionSeq = -1;
+  let viewerFlashTimeout = null;
+  let lastViewerWord = '';
 
   const dragState = {
     active: false,
@@ -121,7 +129,221 @@
     } else if (name === 'podium') {
       renderPodium();
       launchConfetti(140);
+    } else if (name === 'viewerLive') {
+      window.sessionSync.requestWakeLock();
+      fitViewerWordFontSize();
+    } else if (name === 'game') {
+      window.sessionSync.requestWakeLock();
+      applyWordVisibility();
     }
+  }
+
+  // ==================== DUAL-DEVICE SYNC UI ====================
+  function applyWordVisibility() {
+    const screenGame = $('screenGame');
+    screenGame.classList.toggle('word-hidden', wordHiddenLocally);
+    const svg = $('eyeIconSvg');
+    if (svg) {
+      svg.innerHTML = wordHiddenLocally
+        ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>'
+        : '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>';
+    }
+  }
+
+  function updateHostRoomUI(status = window.sessionSync.status, count = window.sessionSync.getConnectedCount()) {
+    const id = window.sessionSync.roomId || '-----';
+    $('menuRoomIdText').textContent = id;
+    $('readyRoomIdText').textContent = id;
+    $('gameRoomIdText').textContent = id;
+
+    const dotClass = count > 0
+      ? 'connected'
+      : status === 'error'
+        ? 'error'
+        : 'waiting';
+
+    ['hostRoomDot', 'readyRoomDot', 'gameRoomDot'].forEach((dotId) => {
+      const el = $(dotId);
+      if (el) {
+        el.classList.remove('waiting', 'connected', 'error');
+        el.classList.add(dotClass);
+      }
+    });
+
+    const connLabel = $('readyConnStatus');
+    if (connLabel) {
+      connLabel.textContent = count > 0
+        ? `· ${count} conectado${count === 1 ? '' : 's'}`
+        : '· Sin 2° teléfono';
+    }
+
+    // Si se conecta un 2° teléfono y el usuario no ha forzado mostrar/ocultar manualmente,
+    // oculta la palabra aquí para que este teléfono muestre solo la letra en grande.
+    if (!userToggledWord && window.sessionSync.role === 'host') {
+      wordHiddenLocally = count > 0;
+      applyWordVisibility();
+    }
+  }
+
+  function copyRoomLink() {
+    const url = window.sessionSync.getViewerUrl();
+    const id = window.sessionSync.roomId;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url)
+        .then(() => showToast(`ID ${id} copiado · Abre el enlace en el 2° teléfono`))
+        .catch(() => showToast(`ID del juego: ${id}`));
+    } else {
+      showToast(`ID del juego: ${id}`);
+    }
+  }
+
+  function broadcastHostState(patch) {
+    if (window.sessionSync.role === 'host') {
+      window.sessionSync.broadcast(patch);
+    }
+  }
+
+  function fitViewerWordFontSize() {
+    const el = $('viewerMainWord');
+    if (!el) return;
+    el.style.fontSize = '';
+    const maxW = Math.max(180, window.innerWidth - 36);
+    const maxH = Math.max(120, window.innerHeight * 0.68);
+    let size = Math.min(window.innerHeight * 0.34, 180);
+    el.style.fontSize = `${size}px`;
+    while ((el.scrollWidth > maxW || el.scrollHeight > maxH) && size > 20) {
+      size -= 3;
+      el.style.fontSize = `${size}px`;
+    }
+  }
+
+  function renderViewerState(state) {
+    if (!state) return;
+    const wordEl = $('viewerMainWord');
+    const subEl = $('viewerSubInfo');
+    const timerEl = $('viewerLiveTimer');
+    const flashEl = $('viewerFlashLayer');
+
+    let newText = 'ESPERANDO…';
+    let subText = 'La palabra aparecerá aquí automáticamente';
+    let showTimer = false;
+
+    if (state.phase === 'waiting') {
+      newText = state.playerName ? state.playerName.toUpperCase() : 'LISTO';
+      subText = 'Esperando que inicie el turno en el otro teléfono…';
+    } else if (state.phase === 'countdown') {
+      newText = state.countdownVal || '3';
+      subText = '¡Prepárate!';
+    } else if (state.phase === 'playing') {
+      // SOLO la palabra (sin la letra) en toda la pantalla morada
+      newText = state.word || '';
+      subText = '';
+      showTimer = true;
+    } else if (state.phase === 'paused') {
+      newText = 'EN PAUSA';
+      subText = 'El otro teléfono pausó el juego';
+      showTimer = true;
+    } else if (state.phase === 'finished') {
+      newText = `${formatScoreTwo(state.score ?? 0)} PTS`;
+      subText = '¡Turno terminado!';
+    }
+
+    if (showTimer && typeof state.remainingMs === 'number') {
+      timerEl.textContent = formatRemainingMMSS(state.remainingMs);
+      timerEl.classList.remove('hidden');
+      timerEl.classList.toggle('urgent', state.remainingMs <= 10000);
+    } else {
+      timerEl.classList.add('hidden');
+    }
+
+    if (newText !== lastViewerWord) {
+      lastViewerWord = newText;
+      wordEl.textContent = newText;
+      fitViewerWordFontSize();
+      wordEl.classList.remove('pop');
+      void wordEl.offsetWidth;
+      wordEl.classList.add('pop');
+    }
+
+    if (subText) {
+      subEl.textContent = subText;
+      subEl.classList.remove('hidden');
+    } else {
+      subEl.classList.add('hidden');
+    }
+
+    // Flash visual sutil al avanzar / pasar / penalizar en el otro teléfono
+    if (state.lastAction && state.actionSeq !== lastViewerActionSeq) {
+      lastViewerActionSeq = state.actionSeq;
+      flashEl.classList.remove('flash-correct', 'flash-skip', 'flash-penalty');
+      void flashEl.offsetWidth;
+      if (state.lastAction === 'correct') flashEl.classList.add('flash-correct');
+      else if (state.lastAction === 'skip') flashEl.classList.add('flash-skip');
+      else if (state.lastAction === 'penalty') flashEl.classList.add('flash-penalty');
+      clearTimeout(viewerFlashTimeout);
+      viewerFlashTimeout = setTimeout(() => {
+        flashEl.classList.remove('flash-correct', 'flash-skip', 'flash-penalty');
+      }, 280);
+    }
+  }
+
+  function handleSyncEvent(evt) {
+    if (!evt) return;
+    if (evt.role === 'host' && evt.kind === 'status') {
+      updateHostRoomUI(evt.status, evt.count || 0);
+      if (evt.status === 'connected' && evt.count > 0 && currentScreen !== 'game') {
+        showToast(`2° teléfono conectado (ID ${evt.roomId})`, 1800);
+      }
+      return;
+    }
+
+    if (evt.role === 'viewer') {
+      const dot = $('viewerLiveDot');
+      const statusTxt = $('viewerLiveStatusText');
+      const joinStatus = $('viewerJoinStatus');
+
+      if (evt.kind === 'status') {
+        dot.classList.remove('waiting', 'connected', 'error');
+        if (evt.status === 'connected') {
+          dot.classList.add('connected');
+          statusTxt.textContent = 'Conectado';
+          joinStatus.classList.remove('error');
+          joinStatus.textContent = '¡Conectado!';
+        } else {
+          dot.classList.add('waiting');
+          statusTxt.textContent = 'Conectando…';
+          joinStatus.classList.remove('error');
+          joinStatus.textContent = `Conectando a ${evt.roomId}…`;
+        }
+      } else if (evt.kind === 'error') {
+        dot.classList.remove('waiting', 'connected');
+        dot.classList.add('error');
+        statusTxt.textContent = 'Sin conexión';
+        joinStatus.classList.add('error');
+        joinStatus.textContent = evt.message || 'No se pudo conectar.';
+      } else if (evt.kind === 'state') {
+        renderViewerState(evt.state);
+      }
+    }
+  }
+
+  function connectAsViewerWithCode(rawCode) {
+    const code = String(rawCode || '').replace(/\D/g, '').slice(0, 5);
+    if (code.length < 4) {
+      $('viewerJoinStatus').classList.add('error');
+      $('viewerJoinStatus').textContent = 'Ingresa el ID de 5 dígitos del otro teléfono.';
+      return;
+    }
+    lastViewerWord = '';
+    lastViewerActionSeq = -1;
+    $('viewerLiveRoomId').textContent = code;
+    $('viewerLiveStatusText').textContent = 'Conectando…';
+    $('viewerMainWord').textContent = 'CONECTANDO…';
+    $('viewerSubInfo').textContent = `Buscando sala ${code}…`;
+    $('viewerSubInfo').classList.remove('hidden');
+    $('viewerLiveTimer').classList.add('hidden');
+    showScreen('viewerLive');
+    window.sessionSync.joinAsViewer(code);
   }
 
   function syncSoundButtons() {
@@ -789,6 +1011,15 @@
       $('readyMatchMeta').textContent = 'Palabras aleatorias A → Z · 3 minutos · 3 pases gratis (luego -1 pt)';
     }
     resetReadyView();
+    broadcastHostState({
+      phase: 'waiting',
+      playerName: game.playerName,
+      word: '',
+      letter: '',
+      score: 0,
+      remainingMs: GAME_DURATION_MS,
+      lastAction: null
+    });
     showScreen('ready');
   }
 
@@ -843,6 +1074,15 @@
       $('readyMatchMeta').textContent = `Contra: ${rival.name} · Completa A → Z en el menor tiempo`;
     }
     resetReadyView();
+    broadcastHostState({
+      phase: 'waiting',
+      playerName: game.playerName,
+      word: '',
+      letter: '',
+      score: 0,
+      remainingMs: GAME_DURATION_MS,
+      lastAction: null
+    });
     showScreen('ready');
   }
 
@@ -865,6 +1105,7 @@
       void numEl.offsetWidth;
       numEl.style.animation = 'popIn 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.25)';
       window.soundEngine.playCountdownTick(isGo);
+      broadcastHostState({ phase: 'countdown', countdownVal: String(val), word: '', letter: '' });
     }
 
     showCount(count, false);
@@ -898,6 +1139,9 @@
     game.hasSwipedOnce = false;
     game.finishReason = null;
     lastUrgentSecond = -1;
+    lastBroadcastTimerSec = -1;
+    userToggledWord = false;
+    wordHiddenLocally = window.sessionSync.hasConnectedViewer();
 
     $('pauseModal').classList.add('hidden');
     $('swipeHintBar').classList.remove('faded');
@@ -906,6 +1150,16 @@
     showScreen('game');
     renderGameCard(true);
     updateGameHUD();
+
+    broadcastHostState({
+      phase: 'playing',
+      word: game.deck[0].word,
+      letter: game.deck[0].letter,
+      score: 0,
+      playerName: game.playerName,
+      remainingMs: GAME_DURATION_MS,
+      lastAction: null
+    });
 
     game.startedAt = performance.now();
     startTimerLoop();
@@ -920,6 +1174,12 @@
         const remaining = GAME_DURATION_MS - game.elapsedMs;
         const timerEl = $('hudTimer');
         timerEl.textContent = formatRemainingMMSS(remaining);
+
+        const secLeft = Math.ceil(Math.max(0, remaining) / 1000);
+        if (secLeft !== lastBroadcastTimerSec) {
+          lastBroadcastTimerSec = secLeft;
+          broadcastHostState({ remainingMs: remaining });
+        }
 
         if (remaining <= 10000 && remaining > 0) {
           timerEl.classList.add('urgent');
@@ -1053,7 +1313,7 @@
 
     setTimeout(() => {
       resetSwipeFeedback();
-      advanceToNextLetter();
+      advanceToNextLetter('correct');
     }, 185);
   }
 
@@ -1066,6 +1326,7 @@
     const card = $('activeCard');
     const fb = $('swipeFeedback');
 
+    let skipActionType = 'skip';
     if (game.freeSkipsLeft > 0) {
       item.status = 'skipped';
       game.freeSkipsLeft -= 1;
@@ -1081,6 +1342,7 @@
       fb.style.opacity = '1';
     } else {
       // Ya se agotaron los 3 pases gratis: permite pasar pero descuenta 1 punto
+      skipActionType = 'penalty';
       item.status = 'penalty';
       game.penaltySkips += 1;
       game.score -= 1;
@@ -1098,7 +1360,7 @@
 
     setTimeout(() => {
       resetSwipeFeedback();
-      advanceToNextLetter();
+      advanceToNextLetter(skipActionType);
     }, 195);
   }
 
@@ -1109,16 +1371,25 @@
     }
   }
 
-  function advanceToNextLetter() {
+  function advanceToNextLetter(lastAction = null) {
     if (!game || !game.isRunning) return;
     game.currentIndex += 1;
     if (game.currentIndex >= game.deck.length) {
       game.elapsedMs = Math.min(GAME_DURATION_MS, performance.now() - game.startedAt);
       $('letterProgressFill').style.width = '100%';
-      finishGame('completed');
+      finishGame('completed', lastAction);
       return;
     }
+    const nextItem = game.deck[game.currentIndex];
     renderGameCard(true);
+    broadcastHostState({
+      phase: 'playing',
+      word: nextItem.word,
+      letter: nextItem.letter,
+      score: game.score,
+      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs),
+      lastAction
+    });
     game.isTransitioning = false;
   }
 
@@ -1127,6 +1398,10 @@
     if (!game || !game.isRunning || game.isPaused) return;
     game.isPaused = true;
     game.pausedAt = performance.now();
+    broadcastHostState({
+      phase: 'paused',
+      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs)
+    });
     $('pauseStatsText').textContent =
       `Letra ${game.deck[game.currentIndex].letter} · Puntos: ${formatScoreTwo(game.score)} · Restante: ${formatRemainingMMSS(GAME_DURATION_MS - game.elapsedMs)}`;
     $('pauseModal').classList.remove('hidden');
@@ -1138,11 +1413,19 @@
     game.startedAt += pausedDuration;
     game.isPaused = false;
     $('pauseModal').classList.add('hidden');
+    const item = game.deck[game.currentIndex];
+    broadcastHostState({
+      phase: 'playing',
+      word: item ? item.word : '',
+      letter: item ? item.letter : '',
+      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs)
+    });
   }
 
   function quitCurrentGame() {
     stopTimerLoop();
     $('pauseModal').classList.add('hidden');
+    broadcastHostState({ phase: 'waiting', playerName: '', word: '', letter: '', lastAction: null });
     if (game && game.mode === 'tournament') {
       showScreen('bracket');
     } else {
@@ -1152,11 +1435,20 @@
   }
 
   // ==================== FINISH & RESULT SCREEN ====================
-  function finishGame(reason) {
+  function finishGame(reason, lastAction = null) {
     stopTimerLoop();
     resetSwipeFeedback();
     game.isRunning = false;
     game.finishReason = reason;
+
+    broadcastHostState({
+      phase: 'finished',
+      score: game.score,
+      word: '',
+      letter: '',
+      remainingMs: Math.max(0, GAME_DURATION_MS - game.elapsedMs),
+      lastAction
+    });
 
     const completedAll = reason === 'completed';
 
@@ -1418,6 +1710,43 @@
         showScreen('tournamentSetup');
       }
     });
+    $('btnOpenViewerJoin').addEventListener('click', () => {
+      $('viewerJoinStatus').textContent = '';
+      $('viewerJoinStatus').classList.remove('error');
+      showScreen('viewerJoin');
+      setTimeout(() => $('viewerCodeInput').focus(), 120);
+    });
+
+    // Dual-device controls
+    $('btnHostRoomBadge').addEventListener('click', copyRoomLink);
+    $('btnCopyRoomLink').addEventListener('click', copyRoomLink);
+    $('btnGameRoomId').addEventListener('click', copyRoomLink);
+    $('btnToggleWordVisibility').addEventListener('click', () => {
+      userToggledWord = true;
+      wordHiddenLocally = !wordHiddenLocally;
+      applyWordVisibility();
+      showToast(wordHiddenLocally ? 'Solo letra visible aquí' : 'Palabra visible aquí', 1300);
+    });
+
+    // Viewer Join & Live
+    $('viewerCodeInput').addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5);
+    });
+    $('viewerCodeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        connectAsViewerWithCode($('viewerCodeInput').value);
+      }
+    });
+    $('btnConnectViewer').addEventListener('click', () => {
+      connectAsViewerWithCode($('viewerCodeInput').value);
+    });
+    $('btnFullscreenViewer').addEventListener('click', toggleFullscreen);
+    $('btnExitViewer').addEventListener('click', () => {
+      window.sessionSync.disconnect();
+      window.sessionSync.startHost();
+      updateHostRoomUI();
+      showScreen('menu');
+    });
 
     // Normal Mode Session
     $('btnStartNormal').addEventListener('click', prepareNormalGame);
@@ -1508,15 +1837,28 @@
 
     window.addEventListener('resize', () => {
       if (currentScreen === 'game') fitWordFontSize();
+      if (currentScreen === 'viewerLive') fitViewerWordFontSize();
     });
 
     setupSwipeHandlers();
   }
 
   function init() {
+    window.sessionSync.onEvent = handleSyncEvent;
     syncSoundButtons();
     updateMenuHints();
     bindEvents();
+
+    // Si se abre con ?visor=12345 entra directo en modo pantalla morada de palabra
+    const params = new URLSearchParams(window.location.search);
+    const visorParam = params.get('visor');
+    if (visorParam && /^\d{4,6}$/.test(visorParam.trim())) {
+      $('viewerCodeInput').value = visorParam.trim();
+      connectAsViewerWithCode(visorParam.trim());
+    } else {
+      window.sessionSync.startHost();
+      updateHostRoomUI();
+    }
   }
 
   init();

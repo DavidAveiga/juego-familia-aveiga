@@ -10,6 +10,13 @@ Aplicación web de charadas de la **A a la Z** (incluye **Ñ**), optimizada para
 - **Tiempo**: 3 minutos por turno (termina al llegar a `00:00` o al completar la letra **Z**).
 - **Mezcla automática**: cada vez que se inicia un nuevo juego (normal o torneo) se mezclan las palabras automáticamente sin repetir palabras consecutivas por letra.
 
+## Modo 2 teléfonos (ID de sesión en tiempo real)
+- En el **teléfono principal** (el que muestra la **letra A–Z** y controla los gestos) aparece un **ID de juego de 5 dígitos** (por ejemplo `ID: 48291`).
+- En el **segundo teléfono**, abre el juego y pulsa **VER SOLO PALABRA** (o abre el enlace copiado con `?visor=48291`).
+- Ingresa el **ID de 5 dígitos**: el segundo teléfono se pone en **pantalla morada completa** mostrando **únicamente la palabra en gigante** (sin la letra).
+- Cada vez que cambias de palabra en el teléfono principal, **la palabra se actualiza automáticamente** en el segundo teléfono (con destello verde al sumar punto, ámbar al pasar gratis y rojo con `-1`).
+- El teléfono principal oculta la palabra automáticamente cuando detecta un segundo dispositivo conectado (puedes mostrarla u ocultarla en cualquier momento con el botón de ojo).
+
 ## Modos de juego
 1. **Modo Normal**: registra puntos, palabras adivinadas y tiempo de cada participante. Muestra siempre el registro del **último jugador** y la tabla ordenada en vivo. Puedes seguir agregando participantes hasta pulsar **TERMINAR JUEGO**, donde se anuncia el ganador (mayor puntaje; en empate, menor tiempo).
 2. **Modo Torneo (12 participantes)**:

@@ -41,7 +41,13 @@
   <!-- ==================== SCREEN 1: HOME MENU ==================== -->
   <section id="screenMenu" class="screen screen-menu active">
     <div class="menu-topbar">
-      <div class="brand-badge">FAMILIA AVEIGA</div>
+      <div class="topbar-left">
+        <div class="brand-badge">FAMILIA AVEIGA</div>
+        <button id="btnHostRoomBadge" class="room-id-pill" title="Toca para copiar enlace del 2° teléfono">
+          <span id="hostRoomDot" class="conn-dot"></span>
+          <span>ID: <strong id="menuRoomIdText">-----</strong></span>
+        </button>
+      </div>
       <div class="topbar-actions">
         <button id="btnToggleSoundMenu" class="icon-btn" title="Sonido" aria-label="Activar o desactivar sonido"></button>
         <button id="btnFullscreenMenu" class="icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
@@ -70,6 +76,12 @@
           <span class="mode-tag">12 JUGADORES</span>
           <strong>MODO TORNEO</strong>
           <small id="tournamentResumeHint">Llaves por menor tiempo</small>
+        </button>
+
+        <button id="btnOpenViewerJoin" class="mode-card mode-viewer">
+          <span class="mode-tag">2° DISPOSITIVO</span>
+          <strong>VER SOLO PALABRA</strong>
+          <small>Ingresa el ID · Pantalla morada completa</small>
         </button>
       </div>
     </div>
@@ -221,6 +233,12 @@
   <section id="screenReady" class="screen screen-ready">
     <div class="ready-card">
       <div id="readyContextLabel" class="ready-context">MODO NORMAL</div>
+      <div class="ready-room-strip">
+        <span id="readyRoomDot" class="conn-dot"></span>
+        <span>ID del juego: <strong id="readyRoomIdText">-----</strong></span>
+        <span id="readyConnStatus" class="ready-conn-label">· Sin 2° teléfono</span>
+        <button id="btnCopyRoomLink" class="ready-copy-btn" type="button">Copiar enlace</button>
+      </div>
       <h2 id="readyPlayerName" class="ready-player">JUGADOR</h2>
       <div id="readyMatchMeta" class="ready-meta"></div>
 
@@ -295,6 +313,20 @@
     <div id="swipeHintBar" class="swipe-hint-bar" aria-hidden="true">
       <span id="hintUpChip" class="hint-up">↑ PASAR</span>
       <span class="hint-right">→ PUNTO</span>
+    </div>
+
+    <!-- Bottom-left room ID & eye toggle for dual-device mode -->
+    <div class="hud-room-bar">
+      <button id="btnGameRoomId" class="hud-room-pill" title="Copiar enlace del 2° teléfono">
+        <span id="gameRoomDot" class="conn-dot"></span>
+        <span>ID <strong id="gameRoomIdText">-----</strong></span>
+      </button>
+      <button id="btnToggleWordVisibility" class="hud-icon-btn" title="Mostrar u ocultar palabra en este teléfono" aria-label="Mostrar u ocultar palabra">
+        <svg id="eyeIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
     </div>
 
     <!-- Pause Modal -->
@@ -389,6 +421,55 @@
     </div>
   </section>
 
+  <!-- ==================== SCREEN 9: VIEWER JOIN (2° TELÉFONO) ==================== -->
+  <section id="screenViewerJoin" class="screen screen-viewer-join">
+    <header class="panel-header viewer-join-header">
+      <button class="btn-back" data-go="screenMenu">← Inicio</button>
+      <h2>2° DISPOSITIVO · SOLO PALABRA</h2>
+      <div class="spacer"></div>
+    </header>
+
+    <div class="viewer-join-body">
+      <div class="viewer-join-card">
+        <div class="vj-tag">PANTALLA SINCRONIZADA</div>
+        <h3>Ingresa el ID del juego</h3>
+        <p>Mira en el otro teléfono el número de 5 dígitos que aparece arriba o abajo.</p>
+        <input id="viewerCodeInput" class="viewer-code-input" type="text" inputmode="numeric" maxlength="5" placeholder="00000" autocomplete="off" />
+        <div id="viewerJoinStatus" class="viewer-join-status"></div>
+        <button id="btnConnectViewer" class="btn btn-purple-bright btn-lg">CONECTAR A LA SALA</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 10: VIEWER LIVE (PANTALLA MORADA COMPLETA) ==================== -->
+  <section id="screenViewerLive" class="screen screen-viewer-live" aria-label="Visor de palabra">
+    <div id="viewerFlashLayer" class="viewer-flash-layer" aria-hidden="true"></div>
+
+    <div class="viewer-topbar">
+      <div class="viewer-conn-badge">
+        <span id="viewerLiveDot" class="conn-dot"></span>
+        <span>ID: <strong id="viewerLiveRoomId">-----</strong></span>
+        <span id="viewerLiveStatusText" class="viewer-status-txt">Conectando…</span>
+      </div>
+      <div class="viewer-topbar-right">
+        <span id="viewerLiveTimer" class="viewer-live-timer hidden">03:00</span>
+        <button id="btnFullscreenViewer" class="hud-icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
+        <button id="btnExitViewer" class="btn-back btn-sm">Salir</button>
+      </div>
+    </div>
+
+    <div class="viewer-stage">
+      <div id="viewerMainWord" class="viewer-main-word">ESPERANDO…</div>
+      <div id="viewerSubInfo" class="viewer-sub-info">La palabra aparecerá aquí automáticamente</div>
+    </div>
+  </section>
+
+  <script src="./vendor/peerjs.min.js"></script>
+  <script src="./sync.js"></script>
   <script src="./words.js"></script>
   <script src="./audio.js"></script>
   <script src="./app.js"></script>
