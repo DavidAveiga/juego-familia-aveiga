@@ -42,7 +42,6 @@
   <section id="screenMenu" class="screen screen-menu active">
     <div class="menu-topbar">
       <div class="topbar-left">
-        <div class="brand-badge">FAMILIA AVEIGA</div>
         <button id="btnHostRoomBadge" class="room-id-pill" title="Toca para copiar enlace del 2° teléfono">
           <span id="hostRoomDot" class="conn-dot"></span>
           <span>ID: <strong id="menuRoomIdText">-----</strong></span>
@@ -67,31 +66,18 @@
 
       <div class="menu-actions">
         <button id="btnOpenNormal" class="mode-card mode-normal">
-          <span class="mode-tag">MULTIJUGADOR</span>
           <strong>MODO NORMAL</strong>
-          <small id="normalResumeHint">Registra puntos y tiempo · Termina cuando quieras</small>
         </button>
 
         <button id="btnOpenTournament" class="mode-card mode-tournament">
-          <span class="mode-tag">12 JUGADORES</span>
           <strong>MODO TORNEO</strong>
-          <small id="tournamentResumeHint">Llaves por menor tiempo</small>
         </button>
 
         <button id="btnOpenViewerJoin" class="mode-card mode-viewer">
           <span class="mode-tag">2° DISPOSITIVO</span>
           <strong>VER SOLO PALABRA</strong>
-          <small>Ingresa el ID · Pantalla morada completa</small>
         </button>
       </div>
-    </div>
-
-    <div class="menu-bottom-strip">
-      <span><strong>→ DERECHA:</strong> Punto (+1)</span>
-      <span class="dot">•</span>
-      <span><strong>↑ ARRIBA:</strong> Pasar (3 gratis, luego -1 pt)</span>
-      <span class="dot">•</span>
-      <span>Palabras aleatorias automáticas</span>
     </div>
   </section>
 
@@ -236,8 +222,6 @@
       <div class="ready-room-strip">
         <span id="readyRoomDot" class="conn-dot"></span>
         <span>ID del juego: <strong id="readyRoomIdText">-----</strong></span>
-        <span id="readyConnStatus" class="ready-conn-label">· Sin 2° teléfono</span>
-        <button id="btnCopyRoomLink" class="ready-copy-btn" type="button">Copiar enlace</button>
       </div>
       <h2 id="readyPlayerName" class="ready-player">JUGADOR</h2>
       <div id="readyMatchMeta" class="ready-meta"></div>
@@ -247,10 +231,6 @@
       </div>
 
       <div id="readyControlsWrap" class="ready-controls">
-        <div class="gesture-legend">
-          <div class="gesture-chip chip-right">→ Derecha: <strong>+1 Punto</strong></div>
-          <div class="gesture-chip chip-up">↑ Arriba: <strong>3 gratis · luego -1 pt</strong></div>
-        </div>
         <div class="ready-buttons">
           <button id="btnCancelReady" class="btn btn-secondary">Cancelar</button>
           <button id="btnBeginCountdown" class="btn btn-purple btn-lg">¡LISTO! INICIAR (3:00)</button>

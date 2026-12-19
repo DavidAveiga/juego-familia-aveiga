@@ -170,13 +170,6 @@
       }
     });
 
-    const connLabel = $('readyConnStatus');
-    if (connLabel) {
-      connLabel.textContent = count > 0
-        ? `· ${count} conectado${count === 1 ? '' : 's'}`
-        : '· Sin 2° teléfono';
-    }
-
     // Si se conecta un 2° teléfono y el usuario no ha forzado mostrar/ocultar manualmente,
     // oculta la palabra aquí para que este teléfono muestre solo la letra en grande.
     if (!userToggledWord && window.sessionSync.role === 'host') {
@@ -507,19 +500,7 @@
 
   // ==================== MENU HINTS ====================
   function updateMenuHints() {
-    const nCount = normalSession.players.length;
-    $('normalResumeHint').textContent = nCount > 0
-      ? `${nCount} jugado${nCount === 1 ? '' : 's'} en sesión · Continuar o terminar`
-      : 'Registra puntos y tiempo · Termina cuando quieras';
-
-    const tEl = $('tournamentResumeHint');
-    if (!tournament) {
-      tEl.textContent = 'Llaves por menor tiempo';
-    } else if (tournament.stage === 'finished') {
-      tEl.textContent = `Finalizado · Campeón: ${tournament.podium.first.name}`;
-    } else {
-      tEl.textContent = 'Continuar torneo en curso';
-    }
+    // Los subtítulos del menú principal fueron simplificados.
   }
 
   // ==================== NORMAL MODE SESSION ====================
@@ -1004,11 +985,14 @@
     const sorted = getSortedNormalPlayers();
     $('readyContextLabel').textContent = `MODO NORMAL · TURNO #${defaultNum}`;
     $('readyPlayerName').textContent = game.playerName.toUpperCase();
+    const metaEl = $('readyMatchMeta');
     if (sorted.length > 0) {
       const leader = sorted[0];
-      $('readyMatchMeta').textContent = `Líder actual (${leader.name}): ${formatScoreTwo(leader.score)} pts · ${formatElapsedPrecise(leader.elapsedMs)}`;
+      metaEl.textContent = `Líder actual (${leader.name}): ${formatScoreTwo(leader.score)} pts · ${formatElapsedPrecise(leader.elapsedMs)}`;
+      metaEl.classList.remove('hidden');
     } else {
-      $('readyMatchMeta').textContent = 'Palabras aleatorias A → Z · 3 minutos · 3 pases gratis (luego -1 pt)';
+      metaEl.textContent = '';
+      metaEl.classList.add('hidden');
     }
     resetReadyView();
     broadcastHostState({
@@ -1068,10 +1052,12 @@
     };
     $('readyContextLabel').textContent = `${stageLabel} · ${match.label}`;
     $('readyPlayerName').textContent = activePlayer.name.toUpperCase();
+    const metaEl = $('readyMatchMeta');
+    metaEl.classList.remove('hidden');
     if (game.rivalResult) {
-      $('readyMatchMeta').textContent = `A superar (${rival.name}): ${formatScoreTwo(game.rivalResult.score)} pts en ${formatElapsedPrecise(game.rivalResult.elapsedMs)}`;
+      metaEl.textContent = `A superar (${rival.name}): ${formatScoreTwo(game.rivalResult.score)} pts en ${formatElapsedPrecise(game.rivalResult.elapsedMs)}`;
     } else {
-      $('readyMatchMeta').textContent = `Contra: ${rival.name} · Completa A → Z en el menor tiempo`;
+      metaEl.textContent = `Contra: ${rival.name} · Completa A → Z en el menor tiempo`;
     }
     resetReadyView();
     broadcastHostState({
@@ -1719,7 +1705,6 @@
 
     // Dual-device controls
     $('btnHostRoomBadge').addEventListener('click', copyRoomLink);
-    $('btnCopyRoomLink').addEventListener('click', copyRoomLink);
     $('btnGameRoomId').addEventListener('click', copyRoomLink);
     $('btnToggleWordVisibility').addEventListener('click', () => {
       userToggledWord = true;
