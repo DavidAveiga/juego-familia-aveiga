@@ -1,16 +1,13 @@
 // Sincronización instantánea entre 2 dispositivos mediante ID de sesión.
-// Usa MQTT sobre WebSocket seguro (WSS, funciona incluso con aislamiento AP/NAT en Wi-Fi)
-// con respaldo automático entre dos brokers públicos + BroadcastChannel para pestañas locales.
+// Usa MQTT sobre WebSocket seguro (wss://broker.emqx.io:8084/mqtt, sin retain porque el broker
+// público no persiste mensajes retenidos) + BroadcastChannel para pestañas locales.
 
 (() => {
   'use strict';
 
   const TOPIC_PREFIX = 'familia-aveiga-az/v1/';
   const ROOM_STORAGE_KEY = 'aveiga_az_host_room_id';
-  const BROKERS = [
-    'wss://broker.emqx.io:8084/mqtt',
-    'wss://broker.hivemq.com:8884/mqtt'
-  ];
+  const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 
   function generateRoomCode() {
     return String(Math.floor(10000 + Math.random() * 90000));
@@ -24,20 +21,27 @@
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
+  function getMqttApi() {
+    const m = window.mqtt;
+    if (!m) return null;
+    if (typeof m.connect === 'function') return m;
+    if (m.default && typeof m.default.connect === 'function') return m.default;
+    return null;
+  }
+
   class SessionSyncManager {
     constructor() {
       this.role = 'none'; // 'none' | 'host' | 'viewer'
       this.roomId = this.loadOrCreateHostRoomId();
       this.status = 'idle';
       this.client = null;
-      this.brokerIndex = 0;
       this.channel = null;
       this.bcPeers = new Set();
       this.mqttViewers = new Map(); // viewerId -> lastSeenMs
       this.viewerPruneTimer = null;
       this.viewerHeartbeatTimer = null;
+      this.viewerHelloRetryTimer = null;
       this.viewerWaitTimeout = null;
-      this.brokerFailoverTimer = null;
       this.clientId = '';
       this.wakeLock = null;
       this.onEvent = null;
@@ -57,6 +61,24 @@
         actionSeq: 0,
         ts: Date.now()
       };
+
+      // Re-sincronizar inmediatamente si el usuario vuelve a encender la pantalla o regresa a la pestaña
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (this.role === 'host') {
+          if (this.client && this.client.connected) {
+            this.publishMqttState();
+          } else {
+            this.connectMqttHost();
+          }
+        } else if (this.role === 'viewer') {
+          if (this.client && this.client.connected) {
+            this.sendViewerHello(this.roomId);
+          } else {
+            this.connectMqttViewer(this.roomId);
+          }
+        }
+      });
     }
 
     stateTopic(code = this.roomId) {
@@ -136,9 +158,10 @@
 
     emitHostStatus() {
       const count = this.getConnectedCount();
-      const st = count > 0 ? 'connected' : (this.client && this.client.connected ? 'waiting' : this.status);
+      const online = Boolean(this.client && this.client.connected);
+      const st = count > 0 ? 'connected' : (online ? 'waiting' : 'connecting');
       this.status = st;
-      this.emit({ kind: 'status', role: 'host', status: st, roomId: this.roomId, count });
+      this.emit({ kind: 'status', role: 'host', status: st, roomId: this.roomId, count, online });
     }
 
     // ==================== HOST MODE (Teléfono con la letra) ====================
@@ -148,8 +171,7 @@
       }
       this.cleanupConnections();
       this.role = 'host';
-      this.status = 'waiting';
-      this.brokerIndex = 0;
+      this.status = 'connecting';
       this.clientId = makeClientId('aveiga-h');
       this.emitHostStatus();
 
@@ -172,10 +194,9 @@
         };
       }
 
-      // 2. Canal global por WebSocket seguro (MQTT)
+      // 2. Canal por WebSocket seguro (MQTT en EMQX)
       this.connectMqttHost();
 
-      // Limpiar visores inactivos cada 5 segundos
       this.viewerPruneTimer = setInterval(() => {
         if (this.role !== 'host') return;
         const now = Date.now();
@@ -193,8 +214,8 @@
     }
 
     connectMqttHost() {
-      if (this.role !== 'host' || typeof window.mqtt === 'undefined') return;
-      const url = BROKERS[this.brokerIndex % BROKERS.length];
+      const api = getMqttApi();
+      if (this.role !== 'host' || !api) return;
 
       if (this.client) {
         try { this.client.end(true); } catch {}
@@ -202,46 +223,29 @@
       }
 
       try {
-        const client = window.mqtt.connect(url, {
+        const client = api.connect(BROKER_URL, {
           clientId: this.clientId,
           clean: true,
-          reconnectPeriod: 2500,
-          connectTimeout: 4500,
+          protocolVersion: 4,
+          reconnectPeriod: 2000,
+          connectTimeout: 6000,
           keepalive: 25
         });
         this.client = client;
 
-        let opened = false;
-        clearTimeout(this.brokerFailoverTimer);
-        this.brokerFailoverTimer = setTimeout(() => {
-          if (!opened && this.role === 'host' && this.brokerIndex < BROKERS.length - 1) {
-            this.brokerIndex += 1;
-            this.connectMqttHost();
-          }
-        }, 4500);
-
         client.on('connect', () => {
           if (this.role !== 'host') return;
-          opened = true;
-          clearTimeout(this.brokerFailoverTimer);
-          client.subscribe([this.viewerWildcardTopic(), this.helloTopic()], { qos: 0 });
-          this.publishMqttState();
-          this.emitHostStatus();
+          client.subscribe([this.helloTopic(), this.viewerWildcardTopic()], { qos: 0 }, () => {
+            this.emitHostStatus();
+            this.publishMqttState();
+          });
         });
 
         client.on('message', (topic, payload) => {
           if (this.role !== 'host') return;
           const raw = payload ? payload.toString() : '';
 
-          if (topic.startsWith(`${TOPIC_PREFIX}${this.roomId}/viewer/`)) {
-            const vId = topic.split('/').pop();
-            if (!raw || raw === 'off') {
-              this.mqttViewers.delete(vId);
-            } else {
-              this.mqttViewers.set(vId, Date.now());
-            }
-            this.emitHostStatus();
-          } else if (topic === this.helloTopic()) {
+          if (topic === this.helloTopic()) {
             try {
               const msg = JSON.parse(raw);
               if (msg && msg.clientId) {
@@ -249,26 +253,43 @@
                 this.emitHostStatus();
               }
             } catch {}
-            // Reenviar estado actual inmediatamente al nuevo visor
+            // Responder de inmediato con el estado actual en vivo (retain: false)
             this.publishMqttState();
+          } else if (topic.startsWith(`${TOPIC_PREFIX}${this.roomId}/viewer/`)) {
+            const vId = topic.split('/').pop();
+            const isNew = !this.mqttViewers.has(vId);
+            if (!raw || raw === 'off') {
+              this.mqttViewers.delete(vId);
+            } else {
+              this.mqttViewers.set(vId, Date.now());
+              if (isNew) {
+                this.publishMqttState();
+              }
+            }
+            this.emitHostStatus();
           }
         });
 
-        client.on('error', () => {
-          // reconnect / failover manejados por timer
+        client.on('close', () => {
+          if (this.role === 'host') this.emitHostStatus();
         });
-      } catch {
-        // fallback silencioso a BroadcastChannel
+
+        client.on('error', () => {
+          if (this.role === 'host') this.emitHostStatus();
+        });
+      } catch (err) {
+        this.emit({ kind: 'error', role: 'host', message: `Error de enlace: ${err && err.message ? err.message : 'desconocido'}` });
       }
     }
 
     publishMqttState() {
       if (this.role !== 'host' || !this.client || !this.client.connected) return;
       try {
+        // IMPORTANTE: retain: false porque EMQX público descarta mensajes retenidos en suscripción posterior
         this.client.publish(
           this.stateTopic(),
           JSON.stringify(this.lastState),
-          { qos: 0, retain: true }
+          { qos: 0, retain: false }
         );
       } catch {
         // ignore
@@ -289,10 +310,8 @@
 
       if (this.role !== 'host') return;
 
-      // Enviar por MQTT (con retain para que el visor reciba la palabra al instante)
       this.publishMqttState();
 
-      // Enviar por BroadcastChannel (pestañas locales)
       if (this.channel) {
         try { this.channel.postMessage(this.lastState); } catch {}
       }
@@ -310,13 +329,12 @@
       this.role = 'viewer';
       this.roomId = code;
       this.status = 'connecting';
-      this.brokerIndex = 0;
       this.lastReceivedTs = 0;
       this.clientId = makeClientId('aveiga-v');
 
-      this.emit({ kind: 'status', role: 'viewer', status: 'connecting', roomId: code });
+      this.emit({ kind: 'status', role: 'viewer', status: 'connecting', roomId: code, detail: 'Conectando al servidor…' });
 
-      // 1. Intento instantáneo por pestaña local (BroadcastChannel)
+      // 1. Intento local instantáneo (pestañas del mismo navegador)
       if (typeof BroadcastChannel !== 'undefined') {
         this.channel = new BroadcastChannel(`${TOPIC_PREFIX}${code}`);
         this.channel.onmessage = (ev) => {
@@ -329,23 +347,35 @@
         try { this.channel.postMessage({ type: 'hello', clientId: this.clientId }); } catch {}
       }
 
-      // 2. Conexión por WebSocket seguro (MQTT)
+      // 2. Conexión por WebSocket seguro (MQTT en EMQX)
       this.connectMqttViewer(code);
 
-      // Aviso claro si en 8 segundos el anfitrión aún no ha enviado señal
-      clearTimeout(this.viewerWaitTimeout);
+      // Reintentar saludo cada 2s hasta recibir el primer estado del anfitrión
+      this.viewerHelloRetryTimer = setInterval(() => {
+        if (this.role !== 'viewer' || this.lastReceivedTs > 0) {
+          clearInterval(this.viewerHelloRetryTimer);
+          this.viewerHelloRetryTimer = null;
+          return;
+        }
+        this.sendViewerHello(code);
+        if (this.channel) {
+          try { this.channel.postMessage({ type: 'hello', clientId: this.clientId }); } catch {}
+        }
+      }, 2000);
+
+      // Aviso claro si después de 8s no responde el anfitrión
       this.viewerWaitTimeout = setTimeout(() => {
         if (this.role === 'viewer' && this.roomId === code && this.lastReceivedTs === 0) {
           this.emit({
             kind: 'waiting_host',
             role: 'viewer',
             roomId: code,
-            message: `Esperando al otro teléfono con ID ${code}. Verifica que el número sea exacto.`
+            message: `No respondió ningún juego con ID ${code}. Revisa que el otro teléfono esté abierto con ese mismo ID.`
           });
         }
       }, 8000);
 
-      // Heartbeat periódico para que el anfitrión sepa que el 2° teléfono sigue conectado
+      // Heartbeat de presencia para que el anfitrión sepa que el 2° teléfono sigue conectado
       this.viewerHeartbeatTimer = setInterval(() => {
         if (this.role !== 'viewer') return;
         if (this.client && this.client.connected) {
@@ -361,22 +391,40 @@
       return true;
     }
 
+    sendViewerHello(code) {
+      if (!this.client || !this.client.connected) return;
+      try {
+        this.client.publish(this.viewerTopic(this.clientId, code), 'on', { qos: 0, retain: false });
+        this.client.publish(
+          this.helloTopic(code),
+          JSON.stringify({ clientId: this.clientId, ts: Date.now() }),
+          { qos: 0, retain: false }
+        );
+      } catch {}
+    }
+
     handleIncomingViewerState(state, code) {
       if (typeof state.ts === 'number' && state.ts < this.lastReceivedTs) {
-        return; // Ignorar paquetes viejos duplicados
+        return;
       }
       this.lastReceivedTs = state.ts || Date.now();
       clearTimeout(this.viewerWaitTimeout);
+      clearInterval(this.viewerHelloRetryTimer);
+      this.viewerHelloRetryTimer = null;
       if (this.status !== 'connected') {
         this.status = 'connected';
-        this.emit({ kind: 'status', role: 'viewer', status: 'connected', roomId: code });
+        this.emit({ kind: 'status', role: 'viewer', status: 'connected', roomId: code, detail: 'Conectado' });
       }
       this.emit({ kind: 'state', state });
     }
 
     connectMqttViewer(code) {
-      if (this.role !== 'viewer' || typeof window.mqtt === 'undefined') return;
-      const url = BROKERS[this.brokerIndex % BROKERS.length];
+      const api = getMqttApi();
+      if (this.role !== 'viewer') return;
+      if (!api) {
+        this.emit({ kind: 'error', role: 'viewer', message: 'No se cargó la librería de conexión. Recarga la página.' });
+        return;
+      }
 
       if (this.client) {
         try { this.client.end(true); } catch {}
@@ -384,11 +432,12 @@
       }
 
       try {
-        const client = window.mqtt.connect(url, {
+        const client = api.connect(BROKER_URL, {
           clientId: this.clientId,
           clean: true,
-          reconnectPeriod: 2500,
-          connectTimeout: 4500,
+          protocolVersion: 4,
+          reconnectPeriod: 2000,
+          connectTimeout: 6000,
           keepalive: 25,
           will: {
             topic: this.viewerTopic(this.clientId, code),
@@ -399,26 +448,20 @@
         });
         this.client = client;
 
-        let opened = false;
-        clearTimeout(this.brokerFailoverTimer);
-        this.brokerFailoverTimer = setTimeout(() => {
-          if (!opened && this.role === 'viewer' && this.brokerIndex < BROKERS.length - 1) {
-            this.brokerIndex += 1;
-            this.connectMqttViewer(code);
-          }
-        }, 4500);
-
         client.on('connect', () => {
           if (this.role !== 'viewer') return;
-          opened = true;
-          clearTimeout(this.brokerFailoverTimer);
-          client.subscribe(this.stateTopic(code), { qos: 0 });
-          client.publish(this.viewerTopic(this.clientId, code), 'on', { qos: 0, retain: false });
-          client.publish(
-            this.helloTopic(code),
-            JSON.stringify({ clientId: this.clientId, ts: Date.now() }),
-            { qos: 0, retain: false }
-          );
+          this.emit({
+            kind: 'status',
+            role: 'viewer',
+            status: 'connecting',
+            roomId: code,
+            detail: `Buscando ID ${code}…`
+          });
+          // Suscribirse primero y SOLO después del SUBACK enviar el saludo (evita perder la respuesta)
+          client.subscribe(this.stateTopic(code), { qos: 0 }, (err) => {
+            if (err || this.role !== 'viewer') return;
+            this.sendViewerHello(code);
+          });
         });
 
         client.on('message', (topic, payload) => {
@@ -436,15 +479,15 @@
           if (this.role !== 'viewer') return;
           if (this.status === 'connected') {
             this.status = 'connecting';
-            this.emit({ kind: 'status', role: 'viewer', status: 'connecting', roomId: code });
+            this.emit({ kind: 'status', role: 'viewer', status: 'connecting', roomId: code, detail: 'Reconectando…' });
           }
         });
 
         client.on('error', () => {
-          // reconexión automática / failover
+          // reconexión automática activa
         });
-      } catch {
-        // fallback silencioso
+      } catch (err) {
+        this.emit({ kind: 'error', role: 'viewer', message: `Error al conectar: ${err && err.message ? err.message : 'desconocido'}` });
       }
     }
 
@@ -452,12 +495,12 @@
     cleanupConnections() {
       clearInterval(this.viewerPruneTimer);
       clearInterval(this.viewerHeartbeatTimer);
+      clearInterval(this.viewerHelloRetryTimer);
       clearTimeout(this.viewerWaitTimeout);
-      clearTimeout(this.brokerFailoverTimer);
       this.viewerPruneTimer = null;
       this.viewerHeartbeatTimer = null;
+      this.viewerHelloRetryTimer = null;
       this.viewerWaitTimeout = null;
-      this.brokerFailoverTimer = null;
 
       if (this.channel) {
         if (this.role === 'viewer' && this.clientId) {

@@ -304,9 +304,10 @@
           joinStatus.textContent = '¡Conectado!';
         } else {
           dot.classList.add('waiting');
-          statusTxt.textContent = 'Conectando…';
+          const detail = evt.detail || `Conectando a ${evt.roomId}…`;
+          statusTxt.textContent = detail;
           joinStatus.classList.remove('error');
-          joinStatus.textContent = `Conectando a ${evt.roomId}…`;
+          joinStatus.textContent = detail;
         }
       } else if (evt.kind === 'waiting_host') {
         dot.classList.remove('connected', 'error');
