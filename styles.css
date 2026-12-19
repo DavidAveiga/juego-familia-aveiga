@@ -1200,15 +1200,23 @@ html, body {
 }
 
 .swipe-feedback.show-right {
-  background: var(--green-bg);
+  background: rgba(0, 200, 83, 0.72);
 }
 
-.swipe-feedback.show-up {
-  background: var(--amber-bg);
+.swipe-feedback.show-right .swipe-badge {
+  background: #007E33;
+  border-color: #FFFFFF;
 }
 
+.swipe-feedback.show-up,
 .swipe-feedback.show-penalty {
-  background: rgba(213, 0, 0, 0.34);
+  background: rgba(213, 0, 0, 0.72);
+}
+
+.swipe-feedback.show-up .swipe-badge,
+.swipe-feedback.show-penalty .swipe-badge {
+  background: #9B0000;
+  border-color: #FFFFFF;
 }
 
 .swipe-badge {
@@ -1258,6 +1266,11 @@ html, body {
 
 .letter-card.exit-right {
   transform: translateX(110vw) rotate(12deg);
+  opacity: 0;
+}
+
+.letter-card.exit-left {
+  transform: translateX(-110vw) rotate(-12deg);
   opacity: 0;
 }
 
@@ -2052,7 +2065,7 @@ html, body {
 }
 
 .mode-viewer strong {
-  font-size: clamp(15px, 2vw, 19px);
+  font-size: clamp(18px, 2.6vw, 25px);
 }
 
 /* Ready screen room strip */
@@ -2258,20 +2271,15 @@ html, body {
 }
 
 .viewer-flash-layer.flash-correct {
-  box-shadow: inset 0 0 0 14px rgba(0, 230, 118, 0.72);
-  background: rgba(0, 200, 83, 0.16);
+  box-shadow: inset 0 0 0 22px #00E676;
+  background: rgba(0, 200, 83, 0.52);
   opacity: 1;
 }
 
-.viewer-flash-layer.flash-skip {
-  box-shadow: inset 0 0 0 14px rgba(255, 193, 7, 0.72);
-  background: rgba(255, 179, 0, 0.15);
-  opacity: 1;
-}
-
+.viewer-flash-layer.flash-skip,
 .viewer-flash-layer.flash-penalty {
-  box-shadow: inset 0 0 0 14px rgba(255, 82, 82, 0.78);
-  background: rgba(213, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 22px #FF1744;
+  background: rgba(213, 0, 0, 0.54);
   opacity: 1;
 }
 

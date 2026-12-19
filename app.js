@@ -53,6 +53,7 @@
   let lastViewerActionSeq = -1;
   let viewerFlashTimeout = null;
   let lastViewerWord = '';
+  let notifiedViewerConnected = false;
 
   const dragState = {
     active: false,
@@ -288,9 +289,15 @@
   function handleSyncEvent(evt) {
     if (!evt) return;
     if (evt.role === 'host' && evt.kind === 'status') {
-      updateHostRoomUI(evt.status, evt.count || 0);
-      if (evt.status === 'connected' && evt.count > 0 && currentScreen !== 'game') {
-        showToast(`2° teléfono conectado (ID ${evt.roomId})`, 1800);
+      const cnt = evt.count || 0;
+      updateHostRoomUI(evt.status, cnt);
+      if (cnt > 0 && !notifiedViewerConnected) {
+        notifiedViewerConnected = true;
+        if (currentScreen !== 'game') {
+          showToast(`2° teléfono conectado (ID ${evt.roomId})`, 2000);
+        }
+      } else if (cnt === 0) {
+        notifiedViewerConnected = false;
       }
       return;
     }
@@ -1238,7 +1245,7 @@
     if (!item) return;
 
     const card = $('activeCard');
-    card.classList.remove('dragging', 'exit-right', 'exit-up', 'enter-pop', 'blocked-bounce');
+    card.classList.remove('dragging', 'exit-right', 'exit-left', 'exit-up', 'enter-pop', 'blocked-bounce');
     card.style.transform = '';
     card.style.opacity = '';
 
@@ -1294,7 +1301,7 @@
   }
 
   // ==================== SWIPE ACTIONS ====================
-  function triggerSwipeRight() {
+  function triggerSwipeConfirm(direction = 'right') {
     if (!game || !game.isRunning || game.isPaused || game.isTransitioning) return;
     game.isTransitioning = true;
     markFirstSwipe();
@@ -1314,12 +1321,12 @@
     fb.style.opacity = '1';
 
     card.classList.remove('dragging');
-    card.classList.add('exit-right');
+    card.classList.add(direction === 'left' ? 'exit-left' : 'exit-right');
 
     setTimeout(() => {
       resetSwipeFeedback();
       advanceToNextLetter('correct');
-    }, 185);
+    }, 240);
   }
 
   function triggerSwipeUp() {
@@ -1627,20 +1634,19 @@
       dragState.dx = dx;
       dragState.dy = dy;
 
-      const clampedX = Math.max(-18, dx);
       const clampedY = Math.min(18, dy);
 
-      if (Math.abs(clampedX) >= Math.abs(clampedY) && clampedX > 10) {
-        const rot = Math.min(14, clampedX * 0.045);
-        card.style.transform = `translate(${clampedX}px, 0) rotate(${rot}deg)`;
-        const ratio = Math.min(1, clampedX / 120);
+      if (Math.abs(dx) >= Math.abs(clampedY) && Math.abs(dx) > 10) {
+        const rot = Math.max(-14, Math.min(14, dx * 0.045));
+        card.style.transform = `translate(${dx}px, 0) rotate(${rot}deg)`;
+        const ratio = Math.min(1, Math.abs(dx) / 110);
         fb.classList.add('show-right');
         fb.classList.remove('show-up', 'show-penalty');
-        fbBadge.textContent = '+1 PUNTO →';
-        fb.style.opacity = String(ratio * 0.92);
+        fbBadge.textContent = '+1 PUNTO';
+        fb.style.opacity = String(0.25 + ratio * 0.75);
       } else if (clampedY < -10) {
         card.style.transform = `translate(0, ${clampedY}px)`;
-        const ratio = Math.min(1, Math.abs(clampedY) / 110);
+        const ratio = Math.min(1, Math.abs(clampedY) / 100);
         if (game.freeSkipsLeft > 0) {
           fb.classList.add('show-up');
           fb.classList.remove('show-right', 'show-penalty');
@@ -1650,9 +1656,9 @@
           fb.classList.remove('show-right', 'show-up');
           fbBadge.textContent = '↑ PASAR (-1 PUNTO)';
         }
-        fb.style.opacity = String(ratio * 0.92);
+        fb.style.opacity = String(0.25 + ratio * 0.75);
       } else {
-        card.style.transform = `translate(${clampedX * 0.35}px, ${clampedY * 0.35}px)`;
+        card.style.transform = `translate(${dx * 0.35}px, ${clampedY * 0.35}px)`;
         fb.style.opacity = '0';
       }
     });
@@ -1664,11 +1670,11 @@
 
       const dx = dragState.dx;
       const dy = dragState.dy;
-      const rightThreshold = Math.max(68, window.innerWidth * 0.11);
-      const upThreshold = Math.max(62, window.innerHeight * 0.14);
+      const sideThreshold = Math.max(64, window.innerWidth * 0.1);
+      const upThreshold = Math.max(60, window.innerHeight * 0.13);
 
-      if (dx > rightThreshold && dx > Math.abs(dy) * 0.9) {
-        triggerSwipeRight();
+      if (Math.abs(dx) > sideThreshold && Math.abs(dx) > Math.abs(dy) * 0.85) {
+        triggerSwipeConfirm(dx < 0 ? 'left' : 'right');
       } else if (dy < -upThreshold && Math.abs(dy) > Math.abs(dx) * 0.9) {
         triggerSwipeUp();
       } else {
@@ -1828,7 +1834,10 @@
       if (currentScreen !== 'game' || !game || !game.isRunning) return;
       if (e.key === 'ArrowRight' || e.key === ' ') {
         e.preventDefault();
-        triggerSwipeRight();
+        triggerSwipeConfirm('right');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        triggerSwipeConfirm('left');
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         triggerSwipeUp();
